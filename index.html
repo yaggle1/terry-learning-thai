@@ -1,0 +1,145 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thai tone practice</title>
+<meta name="claude:search" content="A Thai tone practice page. Tap a word to hear it, play all words with a silent gap for repeating aloud, or take a quiz that plays a word and asks for its tone. Offers a choice of word set, voice and pitch, and a tap-to-hear grid of all 44 consonants.">
+<style>
+:root{--bg:#fbf6ec;--fg:#2b2118;--card:#fff;--ac:#b5651d;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1814;--fg:#f4ecdf;--card:#2a241e;--ac:#e8a25a}}
+:root[data-theme="dark"]{--bg:#1c1814;--fg:#f4ecdf;--card:#2a241e;--ac:#e8a25a}
+body{background:var(--bg);color:var(--fg);font:18px system-ui,sans-serif;max-width:30rem;margin:auto;padding:1rem}
+button{font:inherit;color:var(--fg);background:var(--card);border:2px solid var(--ac);border-radius:12px;padding:.6rem 1rem;width:100%;margin:.3rem 0}
+.w{display:flex;justify-content:space-between;align-items:center}.w b{font-size:2rem;line-height:1.3}#answers{display:grid;grid-template-columns:1fr 1fr;gap:.4rem}#answers button{margin:0}#abc{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem}#abc button{margin:0;padding:.3rem}#abc b{display:block;font-size:2rem}#abc small{font-size:.75rem}summary{font-size:1.4rem;font-weight:bold;margin:1rem 0;cursor:pointer}#letter{position:sticky;bottom:env(safe-area-inset-bottom,0px);background:var(--bg);margin:0;padding:.5rem 0;text-align:center}.on{background:var(--ac);color:var(--bg)}
+input{width:100%}
+select{font:inherit;color:var(--fg);background:var(--card);border:2px solid var(--ac);border-radius:12px;padding:.5rem;width:100%;margin:.3rem 0 .6rem}
+label{display:block}[hidden]{display:none!important}button:disabled{opacity:.6}button.good{background:#2e7d32;border-color:#2e7d32;color:#fff;opacity:1}button.bad{background:#b3261e;border-color:#b3261e;color:#fff;opacity:1}
+#word{font-size:3rem;text-align:center;min-height:4rem;margin:.3rem 0}
+</style>
+<h1>Thai tones</h1>
+<label>Voice<select id="vsel"></select></label>
+<label>Pitch<select id="pitch"><option value="1">Normal</option><option value="1.35">Higher</option><option value="1.6">Highest</option></select></label>
+<label>Word set<select id="set"><option value="0">ปา set</option><option value="1">คา set</option><option value="2">มา set (three words)</option></select></label>
+<div id="list"></div>
+<div id="practice">
+<label>Silence between words: <span id="g">3</span> seconds<input id="gap" type="range" min="1" max="8" value="3"></label>
+<label>Speed: <span id="r">0.7</span>×<input id="rate" type="range" min="0.5" max="1" step="0.1" value="0.7"></label>
+<button id="all">Play all</button>
+<button id="mix">Shuffle</button>
+<button id="stop">Stop</button>
+</div>
+<div id="quiz">
+<h2>Quiz</h2>
+<button id="next">Play a quiz word</button>
+<button id="again">Hear it again</button>
+<div id="word" lang="th" aria-live="polite"></div>
+<div id="answers"></div>
+<p id="score" role="status"></p>
+<p id="misses"></p>
+</div>
+<details><summary>All 44 consonants</summary>
+<div id="abc"></div>
+<p id="letter" role="status">Tap a letter to hear its name.</p>
+</details>
+<p id="msg" role="status"></p>
+<script>
+const $=id=>document.getElementById(id),S=window.speechSynthesis;
+const sets=[[['ปา','mid'],['ป่า','low'],['ป้า','falling'],['ป๊า','high'],['ป๋า','rising']],[['คา','mid'],['ข่า','low'],['ค่า','falling'],['ค้า','high'],['ขา','rising']],[['มา','mid'],['ม้า','high'],['หมา','rising']]];
+let words=[...sets[0]],run=0,timer;
+const thai=()=>S?S.getVoices().filter(v=>v.lang.toLowerCase().startsWith('th')):[];
+const voice=()=>thai().find(v=>v.name===$('vsel').value)||thai()[0];
+const keep=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},got=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+function voices(){const s=$('vsel'),was=s.value||got('voice');s.innerHTML='';thai().forEach(v=>s.add(new Option(v.name,v.name)));if(!s.options.length)s.add(new Option('Device default',''));if([...s.options].some(o=>o.value===was))s.value=was}
+function say(i,done,hide){
+  const u=new SpeechSynthesisUtterance(words[i][0]),b=$('list').children[i];
+  u.pitch=+$('pitch').value;
+  u.lang='th-TH';if(voice())u.voice=voice();u.rate=+$('rate').value;
+  $('msg').textContent=voice()?'':'No Thai voice found. If you hear nothing or it sounds wrong, add a Thai voice in your device’s speech settings.';
+  if(!hide)b.classList.add('on');
+  u.onend=u.onerror=()=>{b.classList.remove('on');done&&done()};
+  S.speak(u);
+}
+function stop(){run++;clearTimeout(timer);if(S)S.cancel();document.querySelectorAll('#list button,#abc button').forEach(b=>b.classList.remove('on'))}
+function play(i,id){if(id!==run||i>=words.length)return;say(i,()=>{if(id===run)timer=setTimeout(()=>play(i+1,id),$('gap').value*1000)})}
+function draw(){$('list').innerHTML='';words.forEach((w,i)=>{const b=document.createElement('button');b.className='w';b.disabled=!S;b.innerHTML='<b lang="th">'+w[0]+'</b><span>'+w[1]+'</span>';b.onclick=()=>{stop();say(i)};$('list').append(b)})}
+draw();
+const show=()=>{$('g').textContent=$('gap').value;$('r').textContent=$('rate').value};
+['gap','rate'].forEach(id=>{if(got(id))$(id).value=got(id);$(id).oninput=()=>{keep(id,$(id).value);show()}});show();
+$('all').onclick=()=>{stop();play(0,run)};
+$('mix').onclick=()=>{stop();const cur=words[q];for(let i=words.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[words[i],words[j]]=[words[j],words[i]]}draw();if(cur)q=words.indexOf(cur)};
+$('stop').onclick=stop;
+let q=-1,answered=true;
+const stats=sets.map(()=>({right:0,total:0,miss:{}}));
+function report(lead){const t=stats[$('set').value];$('score').textContent=t.total?lead+t.right+' of '+t.total+' right in this set.':'';
+  const m=Object.entries(t.miss).sort((a,b)=>b[1]-a[1]);$('misses').textContent=m.length?'Mix-ups: '+m.map(([k,n])=>k+': '+n).join('; '):''}
+function fit(){[...$('answers').children].forEach(b=>b.hidden=!words.some(w=>w[1]===b.textContent))}
+const tones=['mid','low','falling','high','rising'];
+function ask(){stop();let n;do{n=Math.random()*words.length|0}while(n===q);q=n;answered=false;$('word').textContent='';$('next').textContent='Next quiz word';
+  [...$('answers').children].forEach(b=>{b.disabled=false;b.className=''});say(q,null,true)}
+tones.forEach(t=>{const b=document.createElement('button');b.textContent=t;b.disabled=true;b.onclick=()=>{
+  if(answered)return;answered=true;const st=stats[$('set').value],ans=words[q][1],ok=t===ans;st.total++;
+  if(ok)st.right++;else{const k=ans+' heard as '+t;st.miss[k]=(st.miss[k]||0)+1}
+  [...$('answers').children].forEach(x=>{x.disabled=true;if(x.textContent===ans)x.className='good'});if(!ok)b.className='bad';
+  $('word').textContent=words[q][0];report(ok?'Correct. ':'It was '+ans+'. ')};$('answers').append(b)});
+$('again').onclick=()=>{if(q<0)return;stop();say(q,null,!answered)};
+$('next').onclick=ask;
+function pick(){stop();words=[...sets[$('set').value]];draw();q=-1;answered=true;$('word').textContent='';$('next').textContent='Play a quiz word';[...$('answers').children].forEach(b=>{b.disabled=true;b.className=''});fit();report('')}
+$('set').onchange=()=>{keep('set',$('set').value);pick()};
+fit();
+if(sets[got('set')]){$('set').value=got('set');pick()}
+if(!S)['all','mix','stop','next','again'].forEach(id=>$(id).disabled=true);
+if(got('pitch'))$('pitch').value=got('pitch');
+$('vsel').onchange=()=>keep('voice',$('vsel').value);
+$('pitch').onchange=()=>keep('pitch',$('pitch').value);
+voices();if(S)S.onvoiceschanged=voices;
+const abc=`ก ไก่ ko kai chicken
+ข ไข่ kho khai egg
+ฃ ขวด kho khuat bottle (no longer used)
+ค ควาย kho khwai buffalo
+ฅ คน kho khon person (no longer used)
+ฆ ระฆัง kho ra-khang bell
+ง งู ngo ngu snake
+จ จาน cho chan plate
+ฉ ฉิ่ง cho ching small cymbals
+ช ช้าง cho chang elephant
+ซ โซ่ so so chain
+ฌ เฌอ cho choe tree
+ญ หญิง yo ying woman
+ฎ ชฎา do cha-da headdress
+ฏ ปฏัก to pa-tak goad
+ฐ ฐาน tho than pedestal
+ฑ มณโฑ tho montho Montho (a queen)
+ฒ ผู้เฒ่า tho phu-thao elder
+ณ เณร no nen novice monk
+ด เด็ก do dek child
+ต เต่า to tao turtle
+ถ ถุง tho thung bag
+ท ทหาร tho tha-han soldier
+ธ ธง tho thong flag
+น หนู no nu mouse
+บ ใบไม้ bo bai-mai leaf
+ป ปลา po pla fish
+ผ ผึ้ง pho phueng bee
+ฝ ฝา fo fa lid
+พ พาน pho phan tray
+ฟ ฟัน fo fan teeth
+ภ สำเภา pho sam-phao junk (ship)
+ม ม้า mo ma horse
+ย ยักษ์ yo yak giant
+ร เรือ ro ruea boat
+ล ลิง lo ling monkey
+ว แหวน wo waen ring
+ศ ศาลา so sa-la pavilion
+ษ ฤๅษี so rue-si hermit
+ส เสือ so suea tiger
+ห หีบ ho hip chest
+ฬ จุฬา lo chu-la kite
+อ อ่าง o ang basin
+ฮ นกฮูก ho nok-huk owl`.split('\n');
+abc.forEach(line=>{const [c,n,a,x,...m]=line.split(' '),k='กจฎฏดตบปอ'.includes(c)?'mid':'ขฃฉฐถผฝศษสห'.includes(c)?'high':'low';
+  const b=document.createElement('button');b.innerHTML='<b lang="th">'+c+'</b><small>'+k+'</small>';b.disabled=!S;
+  b.onclick=()=>{stop();const u=new SpeechSynthesisUtterance(c+'อ '+n);u.lang='th-TH';if(voice())u.voice=voice();u.rate=+$('rate').value;u.pitch=+$('pitch').value;
+    $('letter').textContent=c+'อ '+n+' ('+a+' '+x+'), '+m.join(' ')+'. '+k[0].toUpperCase()+k.slice(1)+' class.'+(voice()?'':' No Thai voice found on this device.');
+    b.classList.add('on');u.onend=u.onerror=()=>b.classList.remove('on');S.speak(u)};
+  $('abc').append(b)});
+if(!S){$('msg').textContent='This browser can’t read text aloud. Try Chrome or Safari.'}
+</script>
